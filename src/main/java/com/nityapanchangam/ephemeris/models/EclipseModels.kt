@@ -1,5 +1,6 @@
 package com.nityapanchangam.ephemeris.models
 
+import com.nityapanchangam.ephemeris.PlaceDay
 import java.util.Date
 import java.util.Calendar
 
@@ -62,4 +63,8 @@ data class Grahan(
         val dayEnd = cal.timeInMillis
         return begins.time < dayEnd && ends.time >= dayStart
     }
+
+    /** The same for a day at the place, which need not start at the device's midnight. */
+    fun occursOn(hours: PlaceDay.Hours): Boolean =
+        begins.before(hours.end) && !ends.before(hours.start)
 }

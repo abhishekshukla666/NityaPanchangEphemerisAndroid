@@ -45,10 +45,25 @@ private data class SolarDay(
     val regions: Int = FestivalRegion.ALL
 )
 
-class PanchangRepository(private val context: Context, private val wrapper: SwissEphWrapper) {
+class PanchangRepository internal constructor(
+    private val context: Context,
+    private val wrapper: SwissEphWrapper,
+    /** The zone the day of a latitude and longitude is cut in -- see [PlaceDay]. Read at each
+     *  calculation, not kept: the place can change while a repository lives. */
+    private val placeZone: () -> TimeZone
+) {
 
-    private companion object {
-        val ephemerisMutex = Mutex()
+    /** Keeps to the device's clock: a caller with a place of its own must not have its days cut
+     *  by another's. */
+    constructor(context: Context, wrapper: SwissEphWrapper) :
+        this(context, wrapper, { TimeZone.getDefault() })
+
+    companion object {
+        /** For the place the app has set in [PlaceDay.zone], whose clock need not be the device's. */
+        fun atPlace(context: Context, wrapper: SwissEphWrapper): PanchangRepository =
+            PanchangRepository(context, wrapper) { PlaceDay.zone() }
+
+        private val ephemerisMutex = Mutex()
 
         // Pradosh Kaal (Diwali, Holika Dahan) and Aparahna (Dussehra) windows are computed
         // from real sunrise/sunset, but for a fixed reference point — Ujjain, the traditional
@@ -63,8 +78,8 @@ class PanchangRepository(private val context: Context, private val wrapper: Swis
         /** Four ghatis, as a fraction of a day. */
         private const val ARUNODAYA_GHATIS = 96.0 / 1440.0
 
-        const val REFERENCE_LATITUDE = 23.1765
-        const val REFERENCE_LONGITUDE = 75.7885
+        private const val REFERENCE_LATITUDE = 23.1765
+        private const val REFERENCE_LONGITUDE = 75.7885
     }
 
     /**
@@ -76,7 +91,8 @@ class PanchangRepository(private val context: Context, private val wrapper: Swis
         ephemerisMutex.withLock { withContext(Dispatchers.Default) { block() } }
 
     suspend fun fetchPanchang(date: Date, latitude: Double, longitude: Double): PanchangDay = ephemerisCall {
-        val dayStart = getStartOfDay(date)
+        val zone = placeZone()
+        val dayStart = PlaceDay.midnight(date, zone)
         val jdDayStart = dateToJD(dayStart)
 
         // Sunrise must be computed first
@@ -117,7 +133,7 @@ class PanchangRepository(private val context: Context, private val wrapper: Swis
             context, wrapper.calculateAmantaMonthForJulianDay(refJD), amantaIsAdhik
         )
 
-        val weekday = Calendar.getInstance().apply { time = dayStart }.get(Calendar.DAY_OF_WEEK)
+        val weekday = PlaceDay.calendar(zone, dayStart).get(Calendar.DAY_OF_WEEK)
         val mData = wrapper.calculateMuhurats(sunriseJD, sunsetJD, weekday)
 
         fun jdTime(key: String): Date = jdToDate(mData[key] ?: 0.0)
@@ -177,10 +193,7 @@ class PanchangRepository(private val context: Context, private val wrapper: Swis
             Muhurat("$i", chaughariyaNames[nameIdx], jdToDate(sunriseJD + i * daySegLen), jdToDate(sunriseJD + (i + 1) * daySegLen), chaughariyaTypes[nameIdx])
         }
 
-        val nextDayStart = Calendar.getInstance().apply {
-            time = dayStart
-            add(Calendar.DAY_OF_YEAR, 1)
-        }.time
+        val nextDayStart = PlaceDay.hours(date, zone).end
         val nextSunriseJD = sunriseJDOf(dateToJD(nextDayStart), latitude, longitude) ?: (sunriseJD + 1.0)
 
         // Pradosh Vrat. Reuses nextSunriseJD above to close tonight's window; the two
@@ -229,7 +242,7 @@ class PanchangRepository(private val context: Context, private val wrapper: Swis
             name = { "${PanchaangHelper.getRashiSymbol(it)} ${PanchaangHelper.getMoonRashiName(context, it)}" })
 
         PanchangDay(
-            date = date,
+            date = PlaceDay.anchor(date, zone),
             lunarMonth = monthName,
             amantaMonth = amantaMonthName,
             isPradoshVrat = isPradoshVratDay,
@@ -250,7 +263,7 @@ class PanchangRepository(private val context: Context, private val wrapper: Swis
             // The Udaya karana's end, which had no value to give before the day's karanas were
             // walked. The same period by construction: both start at sunrise.
             karana = MinorLimb(PanchaangHelper.getKaranaName(context, karanaNum), karanaPeriods.firstOrNull()?.endTime),
-            vara = PanchaangHelper.getVaraName(context, dayStart),
+            vara = PanchaangHelper.getVaraName(context, date),
             moonRashi = moonRashi,
             moonRashiNumber = rashiNum,
             muhurats = muhurats,
@@ -459,7 +472,8 @@ class PanchangRepository(private val context: Context, private val wrapper: Swis
         latitude: Double,
         longitude: Double
     ): Map<Int, MonthDayTithis> = ephemerisCall {
-        val calendar = Calendar.getInstance()
+        // The month is asked for by number, so the whole of it can be read on the place's clock.
+        val calendar = Calendar.getInstance(placeZone())
         calendar.set(year, month - 1, 1, 0, 0, 0)
         calendar.set(Calendar.MILLISECOND, 0)
         val daysInMonth = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
@@ -542,12 +556,14 @@ class PanchangRepository(private val context: Context, private val wrapper: Swis
         longitude: Double
     ): List<DailyPanchangSummary> = ephemerisCall {
         val results = mutableListOf<DailyPanchangSummary>()
+        val zone = placeZone()
         val cursor = Calendar.getInstance().apply { time = getStartOfDay(startDate) }
         val end = getStartOfDay(endDate).time
 
         while (cursor.time.time <= end) {
-            val dayStart = cursor.time
-            val jdDayStart = dateToJD(dayStart)
+            // `day` dates the row; the day itself begins at the place's midnight.
+            val day = cursor.time
+            val jdDayStart = dateToJD(PlaceDay.midnight(day, zone))
             val sunriseJD = sunriseJDOf(jdDayStart, latitude, longitude) ?: 0.0
             // Falls back to 6am local when sunrise cannot be resolved — above the Arctic circle
             // it legitimately does not exist on some days, and the scan must still produce a row.
@@ -569,7 +585,7 @@ class PanchangRepository(private val context: Context, private val wrapper: Swis
 
             results.add(
                 DailyPanchangSummary(
-                    date = dayStart,
+                    date = day,
                     tithiNumber = sunriseTithi,
                     nakshatraNumber = wrapper.calculateNakshatraForJulianDay(refJD),
                     moonRashiNumber = wrapper.calculateMoonRashiForJulianDay(refJD),
