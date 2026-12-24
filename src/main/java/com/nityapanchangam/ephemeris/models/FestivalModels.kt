@@ -101,15 +101,20 @@ data class FestivalRule(
      *
      * Varalakshmi Vratam is the Friday before Shravana Purnima, which is not a tithi at all --
      * it is whichever tithi that Friday happens to land on. Pairing a range with [weekday]
-     * expresses it exactly: the Friday whose tithi falls in the week before the full moon, and
-     * there is only ever one.
+     * expresses it: the last Friday up to the full moon, the full moon itself included. Two
+     * Fridays can fall in the range, and it is the later one.
      */
     val tithiUpperBound: Int? = null,
     /**
      * Calendar weekday (Calendar.SUNDAY == 1) the day must fall on, when the observance is
      * defined by the weekday rather than by the tithi alone.
      */
-    val weekday: Int? = null
+    val weekday: Int? = null,
+    /**
+     * Kept in the Adhik month when the year has one of this month, not in the month proper.
+     * Ganga Dussehra is the case: in 2026, with two Jyeshthas, it is 25 May and not 24 June.
+     */
+    val prefersAdhikMonth: Boolean = false
 ) {
     /** Whether [tithi] satisfies this rule, single value or range. */
     fun matches(tithi: Int): Boolean =
@@ -201,10 +206,10 @@ val regionalFestivalRules: List<FestivalRule> = listOf(
     // Subrahmanya in Karnataka. Each region gets its own.
     FestivalRule("Champa Shashthi", 9, 21, "🙏", regions = FestivalRegion.MAHARASHTRA),
     FestivalRule("Subrahmanya Shashti", 9, 21, "🐍", regions = FestivalRegion.KARNATAKA),
-    // Friday before Shravana Purnima: dated by weekday, not by tithi. Calendar.FRIDAY == 6,
+    // The last Friday up to Shravana Purnima: dated by weekday, not by tithi. Calendar.FRIDAY == 6,
     // the same number iOS uses for Calendar.component(.weekday:).
     FestivalRule("Varalakshmi Vratam", 5, 23, "🪷", regions = FestivalRegion.SOUTH,
-        tithiUpperBound = 29, weekday = Calendar.FRIDAY),
+        tithiUpperBound = 30, weekday = Calendar.FRIDAY),
     FestivalRule("Vaikuntha Ekadashi", 9, 26, "🛕", regions = FestivalRegion.SOUTH),
 )
 
@@ -293,11 +298,13 @@ val panIndianFestivalRules: List<FestivalRule> = listOf(
     FestivalRule("Buddha Purnima", 2, 30, "buddha", hasIcon = true),
 
     // Jyeshtha (3)
-    FestivalRule("Vat Savitri Vrat", 3, 15, "🌳"),
+    // Both Vat vrats are dated by the tithi at midday, as published: in 2025 on 26 May and
+    // 10 June, each a day before the sunrise that first holds the tithi.
+    FestivalRule("Vat Savitri Vrat", 3, 15, "🌳", ObservationTime.MADHYAHNA),
     FestivalRule("Shankaracharya Jayanti", 2, 20, "🕉️"),
     FestivalRule("Surdas Jayanti", 2, 20, "🎵"),
-    FestivalRule("Ganga Dussehra", 3, 25, "🌊"),
-    FestivalRule("Vat Savitri Purnima", 3, 30, "🌳"),
+    FestivalRule("Ganga Dussehra", 3, 25, "🌊", prefersAdhikMonth = true),
+    FestivalRule("Vat Savitri Purnima", 3, 30, "🌳", ObservationTime.MADHYAHNA),
 
     // Ashadha (4)
     FestivalRule("Jagannath Rath Yatra", 4, 17, "chariot", hasIcon = true),

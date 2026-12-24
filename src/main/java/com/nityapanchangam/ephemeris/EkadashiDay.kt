@@ -2,7 +2,6 @@ package com.nityapanchangam.ephemeris
 
 import com.nityapanchangam.ephemeris.models.EkadashiDating
 import com.nityapanchangam.ephemeris.models.EkadashiTradition
-import kotlin.math.floor
 
 /**
  * Which day an Ekadashi is kept, under each tradition. A pure function of the tithis at the
@@ -11,7 +10,7 @@ import kotlin.math.floor
  *
  * Fitted to, and tested against, Drik Panchang's Smartha and ISKCON lists for 2023-2028: 149
  * Ekadashis, of which the two traditions part on 30, every one of them one of the cases below.
- * Identical to iOS's EphemerisPanchaangRepository.ekadashiOffset.
+ * Identical to iOS's FestivalCalendar.ekadashiDay.
  *
  * A Smarta keeps:
  *  - **the Udaya day** -- the first whose sunrise the Ekadashi holds -- ordinarily;
@@ -102,12 +101,4 @@ internal object EkadashiDay {
         }
         return false
     }
-
-    /**
-     * The lunation an instant falls in, counted from the new moon of 6 January 2000. Mean, not
-     * true, but an Ekadashi sits four days or more from either new moon, so the two cannot
-     * disagree about one. Ekadashis are keyed by it rather than the calendar year: Saphala and
-     * Pausha Putrada can each fall twice in one year, and a name-and-year key dropped the second.
-     */
-    fun lunation(jd: Double): Int = floor((jd - 2_451_550.098) / 29.530_588_853).toInt()
 }

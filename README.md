@@ -61,6 +61,10 @@ class PanchangRepository(context: Context, wrapper: SwissEphWrapper) {
 }
 ```
 
+Festivals are dated for the place asked for: each is kept on the day whose sunrise, midday, dusk or
+midnight holds its tithi, and that can be another day in New York than in India. Inside India they
+all come on one national date.
+
 For a food or wellness app, one call gives the season and the sacred calendar for a day: the
 Ritu (shifted six months south of the equator), the month in the reader's Amanta or
 Purnimanta system, whether it is Chaturmas, whether it is an Ekadashi or Navratri, and

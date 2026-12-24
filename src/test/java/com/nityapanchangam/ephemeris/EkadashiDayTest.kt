@@ -96,13 +96,6 @@ class EkadashiDayTest {
         assertEquals(EkadashiTradition.SMARTA, EkadashiTradition.DEFAULT)
     }
 
-    @Test
-    fun ekadashisTwelveLunationsApartAreKeyedApart() {
-        // Saphala 7 Jan and 26 Dec 2024 -- the pair a name-and-year key collapsed.
-        val jan = 2_460_316.5
-        assertEquals(12, EkadashiDay.lunation(jan + 354.0) - EkadashiDay.lunation(jan))
-    }
-
     private val cases = listOf(
         Case("Pausha Putrada 2023", 26, false, intArrayOf(25, 26, 27, 28, 29, 30, 1, 2, 2, 3, 4), intArrayOf(25, 26, 27), 0, 0),
         Case("Shattila 2023", 11, false, intArrayOf(10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21), intArrayOf(10, 11, 12), 0, 0),
